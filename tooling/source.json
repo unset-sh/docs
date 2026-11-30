@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "unset-sh/tooling",
-  "revision": "b779ee50512ff9d93559a664b9d755116171d85c",
+  "revision": "db0e5a1c57bc5c77a14e38572223ddb30ed26435",
   "directory": "docs",
   "section": "tooling",
   "files": [
@@ -39,7 +39,7 @@
     },
     {
       "path": "pr-policy.md",
-      "sha256": "1850ad803fb42aa531774cf537d8441ae13c69adefb2eadd338ef3e8db5d4693"
+      "sha256": "6ec7028ec73dbcaadfc09867b83b67f33e9534ef5c9603960f4fa183b61b44b6"
     },
     {
       "path": "release-channels.md",
@@ -55,7 +55,7 @@
     },
     {
       "path": "use-workflows.md",
-      "sha256": "f8af653ea33179167946912a906b5e124a75c7f284792f8e3092e303a9de2932"
+      "sha256": "673bd3da60019bc0e62a602339b85278c773e432ed0462eef81220d5b986b6fd"
     },
     {
       "path": "workflow-layout.md",
