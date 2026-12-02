@@ -10,6 +10,10 @@ test('refuses credential routing outside the fixed metadata endpoints before mak
     'https://raw.githubusercontent.com/unset-sh/.github/main/repos.json',
     'https://docs.unset.sh/_brand/provenance.json',
     'https://github.com/unset-sh/brand/archive/main.tar.gz',
+    'https://api.github.com/repos/unset-sh/brand/releases?per_page=100&page=1',
+    'https://api.github.com/repos/unset-sh/unset/git/ref/tags/api-v0.1.0',
+    'https://api.github.com/repos/unset-sh/unset/git/ref/tags/brand-v0.1.0/../../heads/main',
+    'https://github.com/unset-sh/unset/releases/download/brand-v0.1.2/unset-sh-brand-0.1.2.tgz',
     'https://api.github.com@outside.invalid/repos/unset-sh/.github/commits/main',
   ]) await assert.rejects(fetchGitHubResponse(url, {
     githubToken: 'fixture-token', fetchImpl: () => assert.fail('Disallowed URL reached the network'),
