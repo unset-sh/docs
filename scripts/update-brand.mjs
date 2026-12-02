@@ -7,21 +7,32 @@ import { fetchGitHubResponse } from './github-api.mjs';
 
 const name = '@unset-sh/brand';
 const packageKey = `node_modules/${name}`;
-const apiRoot = 'https://api.github.com/repos/unset-sh/brand/';
-const archive = (commit) => `https://github.com/unset-sh/brand/archive/${commit}.tar.gz`;
+// Brand is released from packages/brand in unset-sh/unset (org-0025) as brand-v<version>, with the packed package
+// attached to the release. That file is the dependency: fixed by its tag, checked by the lock's SHA512 integrity.
+const apiRoot = 'https://api.github.com/repos/unset-sh/unset/';
+const tagPrefix = 'brand-v';
+const releaseAsset = (version) => `https://github.com/unset-sh/unset/releases/download/${tagPrefix}${version}/unset-sh-brand-${version}.tgz`;
 const shaPattern = /^[a-f0-9]{40}$/;
-const archivePattern = /^https:\/\/github\.com\/unset-sh\/brand\/archive\/([a-f0-9]{40})\.tar\.gz$/;
+const assetPattern = /^https:\/\/github\.com\/unset-sh\/unset\/releases\/download\/brand-v(0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\/unset-sh-brand-\1\.tgz$/;
+// The archive of the retired unset-sh/brand repository, accepted only as the pin or deployment being replaced.
+const legacyPattern = /^https:\/\/github\.com\/unset-sh\/brand\/archive\/[a-f0-9]{40}\.tar\.gz$/;
+const isSource = (url) => typeof url === 'string' && (assetPattern.test(url) || legacyPattern.test(url));
 const isIntegrity = (value) => typeof value === 'string' && /^sha512-[A-Za-z0-9+/]{86}==$/.test(value)
   && Buffer.from(value.slice(7), 'base64').toString('base64') === value.slice(7);
 
-function patchVersion(version) {
-  const match = typeof version === 'string' && /^0\.1\.(0|[1-9]\d*)$/.exec(version);
-  return match && Number.isSafeInteger(Number(match[1])) ? Number(match[1]) : null;
+// A 0.x version as [minor, patch]. 1.0.0 and later are a new contract and need a reviewed change here.
+function parseVersion(version) {
+  const match = typeof version === 'string' && /^0\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(version);
+  if (!match) return null;
+  const parts = [Number(match[1]), Number(match[2])];
+  return parts.every(Number.isSafeInteger) ? parts : null;
 }
+const compare = (a, b) => a[0] - b[0] || a[1] - b[1];
+const atLeastBaseline = (version) => version !== null && compare(version, [1, 1]) >= 0;
 
 export function selectRelease(releases, currentVersion = '0.1.1') {
-  const current = patchVersion(currentVersion);
-  if (current === null || current < 1) throw new Error('Brand version must meet the 0.1.1 baseline within 0.1.x');
+  const current = parseVersion(currentVersion);
+  if (!atLeastBaseline(current)) throw new Error('Brand version must meet the 0.1.1 baseline within 0.x');
   if (!Array.isArray(releases)) throw new Error('Malformed GitHub releases response');
   let selected = null;
   for (const release of releases) {
@@ -30,9 +41,9 @@ export function selectRelease(releases, currentVersion = '0.1.1') {
         && (typeof release.published_at !== 'string' || !Number.isFinite(Date.parse(release.published_at))))) {
       throw new Error('Malformed GitHub release metadata');
     }
-    const patch = release.tag_name.startsWith('v') ? patchVersion(release.tag_name.slice(1)) : null;
-    if (patch === null || patch < current || release.draft || release.prerelease || !release.published_at) continue;
-    if (!selected || patch > patchVersion(selected.tag_name.slice(1))) selected = release;
+    const version = release.tag_name.startsWith(tagPrefix) ? parseVersion(release.tag_name.slice(tagPrefix.length)) : null;
+    if (version === null || compare(version, current) < 0 || release.draft || release.prerelease || !release.published_at) continue;
+    if (!selected || compare(version, parseVersion(selected.tag_name.slice(tagPrefix.length))) > 0) selected = release;
   }
   return selected;
 }
@@ -66,7 +77,10 @@ export async function resolveRelease({ fetchImpl = fetch, currentVersion = '0.1.
     if (!object || !shaPattern.test(object.sha) || !['tag', 'commit'].includes(object.type)) {
       throw new Error('Malformed GitHub tag object type or commit SHA');
     }
-    if (object.type === 'commit') return { version: tag.slice(1), tag, commit: object.sha, url: archive(object.sha) };
+    if (object.type === 'commit') {
+      const version = tag.slice(tagPrefix.length);
+      return { version, tag, commit: object.sha, url: releaseAsset(version) };
+    }
     if (seen.has(object.sha)) throw new Error('GitHub annotated tag cycle');
     seen.add(object.sha);
     const { data } = await fetchJson(fetchImpl, `git/tags/${object.sha}`, githubToken);
@@ -87,7 +101,7 @@ async function readRegular(file) {
 
 function verifyLock(lock, version, url) {
   const brand = lock.packages?.[packageKey];
-  if (patchVersion(version) === null || patchVersion(version) < 1 || lock.lockfileVersion !== 3 || brand?.version !== version
+  if (!atLeastBaseline(parseVersion(version)) || lock.lockfileVersion !== 3 || brand?.version !== version
     || (brand.name !== undefined && brand.name !== name)) throw new Error('Brand lock package name or version mismatch');
   if (brand.resolved !== url || lock.packages['']?.devDependencies?.[name] !== url) throw new Error('Brand lock archive URL mismatch');
   if (!isIntegrity(brand.integrity)) {
@@ -108,11 +122,11 @@ async function deployedBrand(fetchImpl) {
     if (response.status !== 200) throw new Error(`HTTP ${response.status}`);
     const provenance = await response.json();
     const installation = provenance?.installation;
-    const version = patchVersion(provenance?.version);
-    const commit = typeof installation?.resolved === 'string' && archivePattern.exec(installation.resolved)?.[1];
-    if (version === null || version < 1 || installation?.version !== provenance.version
-      || !commit || !isIntegrity(installation.integrity)) throw new Error('Invalid version, archive or integrity metadata');
-    return { version: provenance.version, commit, integrity: installation.integrity };
+    if (!atLeastBaseline(parseVersion(provenance?.version)) || installation?.version !== provenance.version
+      || !isSource(installation.resolved) || !isIntegrity(installation.integrity)) {
+      throw new Error('Invalid version, source or integrity metadata');
+    }
+    return { version: provenance.version, resolved: installation.resolved, integrity: installation.integrity };
   } catch {
     throw new Error('Cannot verify deployed brand provenance');
   }
@@ -120,8 +134,8 @@ async function deployedBrand(fetchImpl) {
 
 function verifyDeployed(release, integrity, deployed) {
   if (deployed && release.version === deployed.version) {
-    if (release.commit !== deployed.commit) throw new Error('Brand deployed release tag moved to a different commit');
-    if (integrity !== deployed.integrity) throw new Error('Brand archive integrity differs from the deployed release');
+    if (release.url !== deployed.resolved) throw new Error('Brand deployed release came from a different source');
+    if (integrity !== deployed.integrity) throw new Error('Brand package integrity differs from the deployed release');
   }
 }
 
@@ -139,24 +153,24 @@ export async function updateBrand({ directory = process.cwd(), fetchImpl = fetch
   const beforePackage = await readRegular(packageFile);
   const beforeLock = await readRegular(lockFile);
   const currentUrl = beforePackage.data.devDependencies?.[name];
-  const currentCommit = typeof currentUrl === 'string' && archivePattern.exec(currentUrl)?.[1];
   const currentVersion = beforeLock.data.packages?.[packageKey]?.version;
-  if (!currentCommit) throw new Error('Brand dependency must pin the fixed repository commit archive URL');
+  if (!isSource(currentUrl)) throw new Error('Brand dependency must pin a brand-v release package of unset-sh/unset');
   verifyLock(beforeLock.data, currentVersion, currentUrl);
   const deployed = await deployedBrand(fetchImpl);
   if (!deployed) report(`No deployed brand provenance (HTTP 404); using checked-in baseline ${currentVersion}.`);
-  const minimumVersion = deployed && patchVersion(deployed.version) > patchVersion(currentVersion) ? deployed.version : currentVersion;
+  const minimumVersion = deployed && compare(parseVersion(deployed.version), parseVersion(currentVersion)) > 0
+    ? deployed.version : currentVersion;
   const release = await resolveRelease({ fetchImpl, currentVersion: minimumVersion, githubToken });
   if (!release) {
     if (deployed) throw new Error(`No published compatible release meets the deployed brand ${deployed.version} and checkout baseline`);
-    report(`No published compatible release; retaining brand ${currentVersion} at ${currentCommit}.`);
-    return { status: 'fallback', version: currentVersion, commit: currentCommit };
+    report(`No published compatible release; retaining brand ${currentVersion} from ${currentUrl}.`);
+    return { status: 'fallback', version: currentVersion, url: currentUrl };
   }
-  if (release.version === deployed?.version && release.commit !== deployed.commit) {
-    throw new Error('Brand deployed release tag moved to a different commit');
+  if (release.version === deployed?.version && release.url !== deployed.resolved) {
+    throw new Error('Brand deployed release came from a different source');
   }
   if (release.version === currentVersion) {
-    if (release.commit !== currentCommit) throw new Error('Brand same-version release tag moved from its pinned commit');
+    if (release.url !== currentUrl) throw new Error('Brand same-version release moved from its pinned source');
     verifyDeployed(release, beforeLock.data.packages[packageKey].integrity, deployed);
     report(`Brand ${release.version} already pinned at ${release.commit}.`);
     return { status: 'unchanged', ...release };
@@ -182,7 +196,7 @@ export async function updateBrand({ directory = process.cwd(), fetchImpl = fetch
     await writeFile(lockFile, beforeLock.bytes);
     throw error;
   }
-  report(`Brand ${release.version} resolved to ${release.commit}; package archive and lock integrity updated.`);
+  report(`Brand ${release.version} resolved to ${release.tag} at ${release.commit}; package and lock integrity updated.`);
   return { status: 'updated', ...release };
 }
 

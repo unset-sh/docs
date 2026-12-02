@@ -2,9 +2,9 @@
 // https://docs.github.com/en/actions/concepts/security/github_token
 // https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api
 const endpoints = [
-  /^https:\/\/api\.github\.com\/repos\/unset-sh\/brand\/releases\?per_page=100&page=(?:[1-9][0-9]?|100)$/,
-  /^https:\/\/api\.github\.com\/repos\/unset-sh\/brand\/git\/ref\/tags\/v0\.1\.(?:0|[1-9][0-9]*)$/,
-  /^https:\/\/api\.github\.com\/repos\/unset-sh\/brand\/git\/tags\/[a-f0-9]{40}$/,
+  /^https:\/\/api\.github\.com\/repos\/unset-sh\/unset\/releases\?per_page=100&page=(?:[1-9][0-9]?|100)$/,
+  /^https:\/\/api\.github\.com\/repos\/unset-sh\/unset\/git\/ref\/tags\/brand-v0\.(?:0|[1-9][0-9]*)\.(?:0|[1-9][0-9]*)$/,
+  /^https:\/\/api\.github\.com\/repos\/unset-sh\/unset\/git\/tags\/[a-f0-9]{40}$/,
   /^https:\/\/api\.github\.com\/repos\/unset-sh\/\.github\/commits\/main$/,
 ];
 
