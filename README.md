@@ -49,7 +49,7 @@ If this repository later adopts the separate PR-metadata policy, integrate its g
 
 ## Shared brand
 
-The site consumes `@unset-sh/brand`'s generated CSS and bundled assets unchanged. Font selection and URLs live in that package; the site uses semantic font roles. The adapter verifies its manifest and copies assets and licences into the build.
+The site consumes `@unset-sh/brand`'s generated CSS and bundled assets unchanged. The package is the attested `brand-v<version>` release file of `unset-sh/unset` (org-0025), pinned by its URL and SHA512 integrity in `package-lock.json`; `scripts/update-brand.mjs` moves the pin to the newest stable 0.x release at build time and never downgrades below the deployed one. Font selection and URLs live in that package; the site uses semantic font roles. The adapter verifies its manifest and copies assets and licences into the build.
 
 The dependency is the **0.1.1 contract**, pinned to immutable commit `8c998a2990ae477daf5ac1636028f6cbf379577b` behind the `v0.1.1` tag and archive integrity in `package-lock.json`. This install consumes the public source archive. Registry publication and attestations are outside this install route.
 
@@ -89,7 +89,7 @@ Register each new map in `.github/maps.json` with its reviewed `scripts/*.mjs` g
 
 Publication refuses `unset/`, an empty source set, or a source set with no rendered section landing page. PR checks build the framework and fixtures without publication permissions. Only the separate deploy job can publish. No workflow here needs a manually configured secret.
 
-The shared map runner and separate brand resolver receive GitHub's temporary job token through `DOCS_GITHUB_TOKEN`, with only `contents: read`. They authenticate only fixed GitHub API requests to avoid the shared anonymous quota; raw ownership-map bytes, brand archives and live provenance remain public unauthenticated reads. The token belongs only to the map generator and brand resolver steps, never installation, tests or rendering. Local resolution remains usable without it, subject to the anonymous API quota. See [GitHub's API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) and [built-in token](https://docs.github.com/en/actions/concepts/security/github_token).
+The shared map runner and separate brand resolver receive GitHub's temporary job token through `DOCS_GITHUB_TOKEN`, with only `contents: read`. They authenticate only fixed GitHub API requests to avoid the shared anonymous quota; raw ownership-map bytes, brand release packages and live provenance remain public unauthenticated reads. The token belongs only to the map generator and brand resolver steps, never installation, tests or rendering. Local resolution remains usable without it, subject to the anonymous API quota. See [GitHub's API limits](https://docs.github.com/en/rest/using-the-rest-api/rate-limits-for-the-rest-api) and [built-in token](https://docs.github.com/en/actions/concepts/security/github_token).
 
 An API error stops publication. Brand and ownership-map resolution report only status and validated rate-limit/request metadata. A 403 alone does not identify the cause; `x-ratelimit-remaining: 0` indicates primary quota exhaustion. Check the reported reset or retry time before rerunning. Workflow collection reports a sanitised failure and retains the previous snapshot; retry a fresh inventory if repositories changed during collection, then investigate the reviewed collector and workflow sources if it repeats. Never copy a token into logs or a workflow file.
 

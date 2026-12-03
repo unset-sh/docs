@@ -151,8 +151,10 @@ export async function writeInstallationProvenance(lockPath = 'package-lock.json'
   const installed = lock.packages?.['node_modules/@unset-sh/brand'];
   const provenance = JSON.parse(await readFile(path.join(outputDir, 'provenance.json'), 'utf8'));
   if (installed?.version !== provenance.version) throw new Error('Installed brand version does not match verified assets');
-  if (!/^https:\/\/github\.com\/unset-sh\/brand\/archive\/[a-f0-9]{40}\.tar\.gz$/.test(installed.resolved)) {
-    throw new Error('Brand provenance requires an immutable organisation archive');
+  // A brand-v release package of unset-sh/unset (org-0025), or the retired unset-sh/brand archive it replaces.
+  if (!/^https:\/\/github\.com\/unset-sh\/unset\/releases\/download\/brand-v(0\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*))\/unset-sh-brand-\1\.tgz$/.test(installed.resolved)
+    && !/^https:\/\/github\.com\/unset-sh\/brand\/archive\/[a-f0-9]{40}\.tar\.gz$/.test(installed.resolved)) {
+    throw new Error('Brand provenance requires an immutable organisation release package');
   }
   if (!/^sha512-[A-Za-z0-9+/]{86}==$/.test(installed.integrity)) throw new Error('Brand archive integrity is missing');
   provenance.installation = { version: installed.version, resolved: installed.resolved, integrity: installed.integrity };

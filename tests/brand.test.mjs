@@ -161,7 +161,14 @@ test('published provenance identifies the installed immutable archive and reject
   installed.version = '0.1.0';
   installed.resolved = 'https://example.com/unverified.tar.gz';
   await writeFile(lockPath, JSON.stringify(lock));
-  await assert.rejects(writeInstallationProvenance(lockPath, f.outputDir), /archive/i);
+  await assert.rejects(writeInstallationProvenance(lockPath, f.outputDir), /release package/i);
+  installed.resolved = 'https://github.com/unset-sh/unset/releases/download/brand-v0.1.0/unset-sh-brand-0.1.0.tgz';
+  await writeFile(lockPath, JSON.stringify(lock));
+  await writeInstallationProvenance(lockPath, f.outputDir);
+  assert.deepEqual(JSON.parse(await readFile(path.join(f.outputDir, 'static/_brand/provenance.json'))).installation, installed);
+  installed.resolved = 'https://github.com/unset-sh/unset/releases/download/brand-v0.1.0/unset-sh-brand-0.2.0.tgz';
+  await writeFile(lockPath, JSON.stringify(lock));
+  await assert.rejects(writeInstallationProvenance(lockPath, f.outputDir), /release package/i);
 });
 
 
