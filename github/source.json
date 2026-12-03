@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "unset-sh/.github",
-  "revision": "990d559857fcaf4b22f07490836482d288ff7794",
+  "revision": "238a708c3e17eca8a8c3b3bc0eb075ea1947a383",
   "directory": "docs/site",
   "section": "github",
   "files": [
@@ -23,7 +23,7 @@
     },
     {
       "path": "organisation-defaults.md",
-      "sha256": "1657049906f3841ee5664d036c40fc1b7690ba3b71a0245337059f512208eb04"
+      "sha256": "0cc4fd7531b2c75e0025f81670d478351edfa6973b45c075f77c95553d3d5791"
     },
     {
       "path": "workflow-templates.md",
