@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "repository": "unset-sh/tooling",
-  "revision": "db0e5a1c57bc5c77a14e38572223ddb30ed26435",
+  "revision": "31bcd895007304af88da9a4c98a49c6c4c037792",
   "directory": "docs",
   "section": "tooling",
   "files": [
@@ -47,7 +47,7 @@
     },
     {
       "path": "release-reference.md",
-      "sha256": "4785886471e5e035b089d71f058422c28e6cb421a93ec265ed84cb8f133d4c4d"
+      "sha256": "d5dcb7f50a00bc8bcc299544d3077f6979e001900a69e34411b877706a8a1c21"
     },
     {
       "path": "repository-policy.md",

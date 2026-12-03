@@ -10,7 +10,8 @@ const oldCommit = '8c998a2990ae477daf5ac1636028f6cbf379577b';
 const nextCommit = '1234567890abcdef1234567890abcdef12345678';
 const tagObject = 'abcdef1234567890abcdef1234567890abcdef12';
 const oldUrl = `https://github.com/unset-sh/brand/archive/${oldCommit}.tar.gz`;
-const nextUrl = `https://github.com/unset-sh/brand/archive/${nextCommit}.tar.gz`;
+const asset = (version) => `https://github.com/unset-sh/unset/releases/download/brand-v${version}/unset-sh-brand-${version}.tgz`;
+const nextUrl = asset('0.1.2');
 const integrity = `sha512-${Buffer.alloc(64, 1).toString('base64')}`;
 const release = (tag, extra = {}) => ({ tag_name: tag, draft: false, prerelease: false,
   published_at: '2026-11-22T07:00:00Z', ...extra });
@@ -23,7 +24,7 @@ function api(routes) {
       const data = routes.provenance ?? new Response('', { status: 404 });
       return data instanceof Response ? data : Response.json(data);
     }
-    const prefix = 'https://api.github.com/repos/unset-sh/brand/';
+    const prefix = 'https://api.github.com/repos/unset-sh/unset/';
     assert.ok(url.startsWith(prefix), `Unexpected API owner or host: ${url}`);
     const route = url.slice(prefix.length);
     assert.ok(Object.hasOwn(routes, route), `Unexpected API route: ${route}`);
@@ -35,59 +36,62 @@ function api(routes) {
 function released(version = '0.1.2', commit = nextCommit, provenance) {
   return api({
     provenance,
-    'releases?per_page=100&page=1': [release(`v${version}`, { tarball_url: 'https://example.invalid/payload' })],
-    [`git/ref/tags/v${version}`]: { ref: `refs/tags/v${version}`, object: { type: 'commit', sha: commit } },
+    'releases?per_page=100&page=1': [release(`brand-v${version}`, { tarball_url: 'https://example.invalid/payload' })],
+    [`git/ref/tags/brand-v${version}`]: { ref: `refs/tags/brand-v${version}`, object: { type: 'commit', sha: commit } },
   });
 }
 
-test('selects the highest numeric stable patch and excludes future minor, drafts and prereleases', () => {
+test('selects the highest stable 0.x brand release and excludes 1.0, other tags, drafts and prereleases', () => {
   assert.equal(selectRelease([
-    release('v0.1.9'), release('v0.1.10'), release('v0.2.0'), release('v1.0.0'),
-    release('v0.1.11-rc.1'), release('v0.1.12', { draft: true }),
-    release('v0.1.13', { prerelease: true }), release('v0.1.14', { published_at: null }),
-    release('v0.1.0'),
-  ], '0.1.1')?.tag_name, 'v0.1.10');
+    release('brand-v0.1.9'), release('brand-v0.1.10'), release('brand-v0.2.3'), release('brand-v0.2.10'),
+    release('brand-v1.0.0'), release('v0.9.0'), release('rendering-v0.9.0'),
+    release('brand-v0.2.11-rc.1'), release('brand-v0.2.12', { draft: true }),
+    release('brand-v0.2.13', { prerelease: true }), release('brand-v0.2.14', { published_at: null }),
+    release('brand-v0.1.0'),
+  ], '0.1.1')?.tag_name, 'brand-v0.2.10');
 });
 
 test('fails closed if pagination never terminates', async () => {
   await assert.rejects(resolveRelease({ fetchImpl: async () => Response.json(
-    Array.from({ length: 100 }, (_, i) => release(`v0.2.${i}`)),
+    Array.from({ length: 100 }, (_, i) => release(`brand-v0.2.${i}`)),
   ) }), /pagination/i);
 });
 
 test('never selects a downgrade or a version older than the migration baseline', () => {
-  assert.equal(selectRelease([release('v0.1.0')], '0.1.1'), null);
-  assert.equal(selectRelease([release('v0.1.1')], '0.1.2'), null);
-  assert.throws(() => selectRelease([], '0.2.0'), /version|baseline/i);
+  assert.equal(selectRelease([release('brand-v0.1.0')], '0.1.1'), null);
+  assert.equal(selectRelease([release('brand-v0.1.1')], '0.1.2'), null);
+  assert.equal(selectRelease([release('brand-v0.1.9')], '0.2.0'), null);
+  assert.throws(() => selectRelease([], '1.0.0'), /version|baseline/i);
+  assert.throws(() => selectRelease([], '0.1.0'), /version|baseline/i);
 });
 
 test('rejects malformed release metadata instead of treating missing flags as stable', () => {
-  for (const entry of [null, { tag_name: 'v0.1.2' }, release('v0.1.2', { published_at: 'invalid' })]) {
+  for (const entry of [null, { tag_name: 'brand-v0.1.2' }, release('brand-v0.1.2', { published_at: 'invalid' })]) {
     assert.throws(() => selectRelease([entry], '0.1.1'), /release|metadata/i);
   }
 });
 
-test('pages through releases and resolves an annotated tag to a fixed commit archive', async () => {
+test('pages through releases and resolves an annotated tag to its fixed release package', async () => {
   const result = await resolveRelease({ fetchImpl: api({
-    'releases?per_page=100&page=1': Array.from({ length: 100 }, (_, i) => release(`v0.2.${i}`)),
-    'releases?per_page=100&page=2': [release('v0.1.10')],
-    'git/ref/tags/v0.1.10': { ref: 'refs/tags/v0.1.10', object: { type: 'tag', sha: tagObject } },
-    [`git/tags/${tagObject}`]: { sha: tagObject, tag: 'v0.1.10', object: { type: 'commit', sha: nextCommit } },
+    'releases?per_page=100&page=1': Array.from({ length: 100 }, (_, i) => release(`api-v0.2.${i}`)),
+    'releases?per_page=100&page=2': [release('brand-v0.1.10')],
+    'git/ref/tags/brand-v0.1.10': { ref: 'refs/tags/brand-v0.1.10', object: { type: 'tag', sha: tagObject } },
+    [`git/tags/${tagObject}`]: { sha: tagObject, tag: 'brand-v0.1.10', object: { type: 'commit', sha: nextCommit } },
   }), currentVersion: '0.1.1' });
-  assert.deepEqual(result, { version: '0.1.10', tag: 'v0.1.10', commit: nextCommit, url: nextUrl });
+  assert.deepEqual(result, { version: '0.1.10', tag: 'brand-v0.1.10', commit: nextCommit, url: asset('0.1.10') });
 });
 
 test('authenticates fixed release pages and tag lookups without following payload URLs', async () => {
   const token = 'fixture-token';
-  const prefix = 'https://api.github.com/repos/unset-sh/brand/';
+  const prefix = 'https://api.github.com/repos/unset-sh/unset/';
   const calls = [];
   const routes = {
     'releases?per_page=100&page=1': new Response(JSON.stringify([release('v0.2.0')]), {
       headers: { link: '<https://outside.invalid/steal>; rel="next"' },
     }),
-    'releases?per_page=100&page=2': Response.json([release('v0.1.2')]),
-    'git/ref/tags/v0.1.2': Response.json({ ref: 'refs/tags/v0.1.2', object: { type: 'tag', sha: tagObject, url: 'https://outside.invalid/tag' } }),
-    [`git/tags/${tagObject}`]: Response.json({ sha: tagObject, tag: 'v0.1.2', object: { type: 'commit', sha: nextCommit } }),
+    'releases?per_page=100&page=2': Response.json([release('brand-v0.1.2')]),
+    'git/ref/tags/brand-v0.1.2': Response.json({ ref: 'refs/tags/brand-v0.1.2', object: { type: 'tag', sha: tagObject, url: 'https://outside.invalid/tag' } }),
+    [`git/tags/${tagObject}`]: Response.json({ sha: tagObject, tag: 'brand-v0.1.2', object: { type: 'commit', sha: nextCommit } }),
   };
   const result = await resolveRelease({ githubToken: token, fetchImpl: async (url, options) => {
     assert.equal(options.headers.Authorization, 'Bearer fixture-token');
@@ -130,9 +134,9 @@ test('network and JSON failures cannot expose upstream error causes', async () =
   });
 });
 
-test('ignores payload download URLs and only constructs the fixed repository archive URL', async () => {
+test('ignores payload download URLs and only constructs the fixed release package URL', async () => {
   assert.deepEqual(await resolveRelease({ fetchImpl: released() }),
-    { version: '0.1.2', tag: 'v0.1.2', commit: nextCommit, url: nextUrl });
+    { version: '0.1.2', tag: 'brand-v0.1.2', commit: nextCommit, url: nextUrl });
 });
 
 test('fails closed on HTTP failures, malformed responses and tag mismatches', async (t) => {
@@ -140,31 +144,31 @@ test('fails closed on HTTP failures, malformed responses and tag mismatches', as
     ['API failure', { 'releases?per_page=100&page=1': new Response('', { status: 403 }) }, /HTTP 403/i],
     ['invalid JSON', { 'releases?per_page=100&page=1': new Response('{') }, /JSON/i],
     ['non-array releases', { 'releases?per_page=100&page=1': {} }, /release/i],
-    ['wrong reference', { 'git/ref/tags/v0.1.2': { ref: 'refs/tags/v0.1.3', object: { type: 'commit', sha: nextCommit } } }, /tag|reference/i],
-    ['malformed SHA', { 'git/ref/tags/v0.1.2': { ref: 'refs/tags/v0.1.2', object: { type: 'commit', sha: '../main' } } }, /SHA|commit/i],
+    ['wrong reference', { 'git/ref/tags/brand-v0.1.2': { ref: 'refs/tags/brand-v0.1.3', object: { type: 'commit', sha: nextCommit } } }, /tag|reference/i],
+    ['malformed SHA', { 'git/ref/tags/brand-v0.1.2': { ref: 'refs/tags/brand-v0.1.2', object: { type: 'commit', sha: '../main' } } }, /SHA|commit/i],
     ['wrong annotated tag', {
-      'git/ref/tags/v0.1.2': { ref: 'refs/tags/v0.1.2', object: { type: 'tag', sha: tagObject } },
-      [`git/tags/${tagObject}`]: { sha: tagObject, tag: 'v0.1.3', object: { type: 'commit', sha: nextCommit } },
+      'git/ref/tags/brand-v0.1.2': { ref: 'refs/tags/brand-v0.1.2', object: { type: 'tag', sha: tagObject } },
+      [`git/tags/${tagObject}`]: { sha: tagObject, tag: 'brand-v0.1.3', object: { type: 'commit', sha: nextCommit } },
     }, /tag/i],
     ['wrong tag object SHA', {
-      'git/ref/tags/v0.1.2': { ref: 'refs/tags/v0.1.2', object: { type: 'tag', sha: tagObject } },
-      [`git/tags/${tagObject}`]: { sha: nextCommit, tag: 'v0.1.2', object: { type: 'commit', sha: nextCommit } },
+      'git/ref/tags/brand-v0.1.2': { ref: 'refs/tags/brand-v0.1.2', object: { type: 'tag', sha: tagObject } },
+      [`git/tags/${tagObject}`]: { sha: nextCommit, tag: 'brand-v0.1.2', object: { type: 'commit', sha: nextCommit } },
     }, /SHA|tag/i],
   ];
   for (const [name, overrides, expected] of cases) await t.test(name, async () => {
     await assert.rejects(resolveRelease({ fetchImpl: api({
-      'releases?per_page=100&page=1': [release('v0.1.2')], ...overrides,
+      'releases?per_page=100&page=1': [release('brand-v0.1.2')], ...overrides,
     }) }), expected);
   });
 });
 
-async function fixture(t) {
+async function fixture(t, currentUrl = oldUrl) {
   const directory = await mkdtemp(path.join(tmpdir(), 'docs-brand-release-'));
   t.after(() => rm(directory, { recursive: true, force: true }));
-  const pkg = { name: 'unset-docs', devDependencies: { '@unset-sh/brand': oldUrl, yaml: '2.9.1' } };
+  const pkg = { name: 'unset-docs', devDependencies: { '@unset-sh/brand': currentUrl, yaml: '2.9.1' } };
   const lock = { name: 'unset-docs', lockfileVersion: 3, requires: true, packages: {
     '': structuredClone(pkg),
-    'node_modules/@unset-sh/brand': { version: '0.1.1', resolved: oldUrl, integrity, dev: true },
+    'node_modules/@unset-sh/brand': { version: '0.1.1', resolved: currentUrl, integrity, dev: true },
     'node_modules/yaml': { version: '2.9.1', resolved: 'https://registry.npmjs.org/yaml/-/yaml-2.9.1.tgz', integrity },
   } };
   await writeFile(path.join(directory, 'package.json'), `${JSON.stringify(pkg, null, 2)}\n`);
@@ -211,9 +215,9 @@ globalThis.fetch = async (url, options) => {
     return new Response('', { status: 404 });
   }
   assert.equal(options.headers.Authorization, 'Bearer fixture-token');
-  if (url === 'https://api.github.com/repos/unset-sh/brand/releases?per_page=100&page=1') return Response.json([${JSON.stringify(release('v0.1.2'))}]);
-  assert.equal(url, 'https://api.github.com/repos/unset-sh/brand/git/ref/tags/v0.1.2');
-  return Response.json({ ref: 'refs/tags/v0.1.2', object: { type: 'commit', sha: '${nextCommit}' } });
+  if (url === 'https://api.github.com/repos/unset-sh/unset/releases?per_page=100&page=1') return Response.json([${JSON.stringify(release('brand-v0.1.2'))}]);
+  assert.equal(url, 'https://api.github.com/repos/unset-sh/unset/git/ref/tags/brand-v0.1.2');
+  return Response.json({ ref: 'refs/tags/brand-v0.1.2', object: { type: 'commit', sha: '${nextCommit}' } });
 };`);
   const result = spawnSync(process.execPath, ['--import', preload, path.resolve('scripts/update-brand.mjs')], {
     cwd: f.directory, encoding: 'utf8', env: { ...process.env, PATH: `${bin}:${process.env.PATH}`, DOCS_GITHUB_TOKEN: 'fixture-token' },
@@ -224,7 +228,7 @@ globalThis.fetch = async (url, options) => {
   assert.equal((await f.read('package-lock.json')).packages['node_modules/@unset-sh/brand'].resolved, nextUrl);
 });
 
-test('updates only the brand archive and lock after resolving a published compatible release', async (t) => {
+test('moves from the retired brand archive to the release package and updates only it and the lock', async (t) => {
   const f = await fixture(t);
   const messages = [];
   const result = await updateBrand({ ...f, fetchImpl: released(), report: text => messages.push(text) });
@@ -234,6 +238,7 @@ test('updates only the brand archive and lock after resolving a published compat
   assert.equal((await f.read('package-lock.json')).packages['node_modules/@unset-sh/brand'].resolved, nextUrl);
   assert.match(messages.join('\n'), /0\.1\.2/);
   assert.match(messages.join('\n'), new RegExp(nextCommit));
+  assert.match(messages.join('\n'), /brand-v0\.1\.2/);
 });
 
 test('reports baseline retention without using unpublished tags or running npm', async (t) => {
@@ -246,11 +251,19 @@ test('reports baseline retention without using unpublished tags or running npm',
   await f.unchanged();
 });
 
-test('leaves an already pinned release untouched and refuses a moved same-version tag', async (t) => {
-  const f = await fixture(t);
-  const options = { ...f, runNpm: () => assert.fail('Same version must not run npm'), report: () => {} };
-  assert.equal((await updateBrand({ ...options, fetchImpl: released('0.1.1', oldCommit) })).status, 'unchanged');
-  await assert.rejects(updateBrand({ ...options, fetchImpl: released('0.1.1') }), /moved|same.version/i);
+test('leaves an already pinned release untouched and refuses the same version from another source', async (t) => {
+  const pinned = await fixture(t, asset('0.1.1'));
+  const options = { runNpm: () => assert.fail('Same version must not run npm'), report: () => {} };
+  assert.equal((await updateBrand({ ...pinned, ...options, fetchImpl: released('0.1.1') })).status, 'unchanged');
+  await pinned.unchanged();
+  const legacy = await fixture(t);
+  await assert.rejects(updateBrand({ ...legacy, ...options, fetchImpl: released('0.1.1') }), /moved|same.version/i);
+  await legacy.unchanged();
+});
+
+test('refuses a pin that is neither a brand release package nor the retired brand archive', async (t) => {
+  const f = await fixture(t, 'https://github.com/unset-sh/unset/archive/1234567890abcdef1234567890abcdef12345678.tar.gz');
+  await assert.rejects(updateBrand({ ...f, fetchImpl: released(), report: () => {} }), /release package/i);
   await f.unchanged();
 });
 
@@ -290,9 +303,9 @@ test('refuses withdrawal of the deployed release instead of downgrading to the c
   await f.unchanged();
 });
 
-test('refuses a moved deployed tag even when it is newer than the checkout baseline', async (t) => {
+test('refuses a deployed version from another source even when it is newer than the checkout baseline', async (t) => {
   const f = await fixture(t);
-  await assert.rejects(updateBrand({ ...f, fetchImpl: released('0.1.2', oldCommit, deployed()), report: () => {} }), /deployed.*commit|moved/i);
+  await assert.rejects(updateBrand({ ...f, fetchImpl: released('0.1.2', nextCommit, deployed('0.1.2', oldUrl)), report: () => {} }), /deployed.*source|moved/i);
   await f.unchanged();
 });
 
@@ -303,7 +316,7 @@ test('checks deployed archive integrity after refreshing an older checkout', asy
   await f.unchanged();
 });
 
-test('adopts the deployed release from an older checkout only when commit and integrity agree', async (t) => {
+test('adopts the deployed release from an older checkout only when source and integrity agree', async (t) => {
   const f = await fixture(t);
   const result = await updateBrand({ ...f, fetchImpl: released('0.1.2', nextCommit, deployed()), report: () => {} });
   assert.equal(result.status, 'updated');
@@ -315,7 +328,8 @@ test('fails closed on live provenance HTTP errors and malformed metadata', async
     ['HTTP failure', new Response('', { status: 503 })],
     ['invalid JSON', new Response('{')],
     ['missing installation', { version: '0.1.2' }],
-    ['wrong version', deployed('0.2.0')],
+    ['wrong version', deployed('1.0.0')],
+    ['retired repository at a moving ref', deployed('0.1.2', 'https://github.com/unset-sh/brand/archive/main.tar.gz')],
     ['wrong repository', deployed('0.1.2', 'https://example.invalid/brand.tar.gz')],
     ['invalid integrity', deployed('0.1.2', nextUrl, 'sha512-invalid')],
     ['version mismatch', { ...deployed(), version: '0.1.1' }],
